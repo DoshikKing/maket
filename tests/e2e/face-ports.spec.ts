@@ -5,6 +5,17 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { scryptSync, randomBytes } from 'node:crypto';
 import { databaseConfig } from '../../scripts/database-config.mjs';
 import { builtinNotation } from '../../src/lib/notation';
+async function selectLine(page: Page, id: string) {
+  const path = page.locator(`.react-flow__edge[data-id="${id}"] .react-flow__edge-interaction`);
+  const point = await path.evaluate((element) => {
+    const path = element as SVGPathElement;
+    const point = path
+      .getPointAtLength(path.getTotalLength() * 0.35)
+      .matrixTransform(path.getScreenCTM()!);
+    return { x: point.x, y: point.y };
+  });
+  await page.mouse.click(point.x, point.y);
+}
 const { connectionString, schema } = databaseConfig();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
 const emails: string[] = [];
@@ -132,6 +143,7 @@ test('connects anywhere on a face, preserves separate attachments, reconnects an
   const updater = page.locator(
     `.react-flow__edge[data-id="${edgeId}"] .react-flow__edgeupdater-target`,
   );
+  await selectLine(page, edgeId);
   const b = await updater.boundingBox();
   if (!b) throw new Error('Missing updater');
   await drag(

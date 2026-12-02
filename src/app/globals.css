@@ -2611,8 +2611,36 @@ body {
   left: 50%;
   right: auto;
   transform: translate(-50%, -50%);
-  background: var(--panel);
-  border: 2px solid var(--accent);
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  visibility: hidden;
+}
+.edge-endpoint-targets {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+.edge-endpoint-targets circle {
+  fill: transparent;
+  pointer-events: all;
+}
+.flow-container .react-flow__edgeupdater,
+.edge-endpoint-targets circle {
+  r: calc(14px / var(--connection-zoom, 1));
+  cursor: grab;
+}
+@media (pointer: coarse) {
+  .flow-container .react-flow__edgeupdater,
+  .edge-endpoint-targets circle {
+    r: calc(22px / var(--connection-zoom, 1));
+  }
 }
 
 .public-viewer {

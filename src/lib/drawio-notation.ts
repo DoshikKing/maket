@@ -1,4 +1,4 @@
-import { notationSchema, type NotationDocument } from './notation';
+import { notationSchema, NOTATION_TYPE_LIMIT, type NotationDocument } from './notation';
 import { nodeAppearance, edgeAppearance, type CustomShape } from './appearance';
 import { modelDiagramSchema, modelErrors, type ModelDocument, type ModelObject } from './model';
 export type ImportedPage = { name: string; document: ModelDocument };
@@ -111,9 +111,9 @@ export function generateDrawioNotation(input: ImportedPage[], name: string) {
       );
       const fingerprint = key({ style, properties });
       if (!nodeTypes.has(fingerprint)) {
-        if (nodeTypes.size >= 50)
+        if (nodeTypes.size >= NOTATION_TYPE_LIMIT)
           throw new Error(
-            'Больше 50 типов элементов. Отключите создание нотации или разделите файл.',
+            `Больше ${NOTATION_TYPE_LIMIT} типов элементов. Отключите создание нотации или разделите файл.`,
           );
         nodeTypes.set(fingerprint, {
           id: `node_${nodeTypes.size}`,
@@ -153,9 +153,9 @@ export function generateDrawioNotation(input: ImportedPage[], name: string) {
       );
       const fingerprint = key({ appearance, properties });
       if (!edgeTypes.has(fingerprint)) {
-        if (edgeTypes.size >= 20)
+        if (edgeTypes.size >= NOTATION_TYPE_LIMIT)
           throw new Error(
-            'Больше 20 типов стрелок. Отключите создание нотации или разделите файл.',
+            `Больше ${NOTATION_TYPE_LIMIT} типов стрелок. Отключите создание нотации или разделите файл.`,
           );
         edgeTypes.set(fingerprint, {
           id: `edge_${edgeTypes.size}`,

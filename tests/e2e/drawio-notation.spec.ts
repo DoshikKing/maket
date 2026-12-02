@@ -4,6 +4,17 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { databaseConfig } from '../../scripts/database-config.mjs';
+async function selectLine(page: Page, id: string) {
+  const path = page.locator(`.react-flow__edge[data-id="${id}"] .react-flow__edge-interaction`);
+  const point = await path.evaluate((element) => {
+    const path = element as SVGPathElement;
+    const point = path
+      .getPointAtLength(path.getTotalLength() * 0.35)
+      .matrixTransform(path.getScreenCTM()!);
+    return { x: point.x, y: point.y };
+  });
+  await page.mouse.click(point.x, point.y);
+}
 const { connectionString, schema } = databaseConfig();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
 const emails: string[] = [];
@@ -37,9 +48,9 @@ const graph =
   node('B', 400, 0, 'ellipse;fillColor=#ffffff;') +
   node('C', 400, 220, 'fillColor=#00ff00;') +
   node('D', 0, 220, 'fillColor=#ff0000;rounded=1;', 220) +
-  '<mxCell id="edge" edge="1" parent="1" source="A" target="B" value="Поток" style="strokeColor=#123456;dashed=1;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel>';
+  '<mxCell id="edge" edge="1" parent="1" source="A" target="B" value="Поток" style="strokeColor=#123456;dashed=1;endArrow=block;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel>';
 for (const save of [true, false])
-  test(`imports ${save ? 'a shared library notation' : 'an embedded legacy notation'} and reconnects an arrow to another shape`, async ({
+  test(`imports ${save ? 'a shared library notation' : 'an embedded basic notation'} and reconnects an arrow to another shape`, async ({
     page,
     request,
   }) => {
@@ -112,6 +123,7 @@ for (const save of [true, false])
     const end = page.locator(
       `.react-flow__edge[data-id="${old.id}"] .react-flow__edgeupdater-target`,
     );
+    await selectLine(page, old.id);
     const handle = (await end.boundingBox())!,
       box = (await page.locator(`.react-flow__node[data-id="${target.id}"]`).boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
@@ -131,6 +143,66 @@ for (const save of [true, false])
     expect(
       live.document.relations.find((r: { id: string }) => r.id === changed.relationId).targetId,
     ).toBe(target.objectId);
+    // Grab the actual visible endpoint, including when it sits over a node face.
+    const { edgeGeometry } = await import('../../src/lib/diagram-geometry');
+    const { projectDocument } = await import('../../src/lib/model');
+    async function selectArrow() {
+      await selectLine(page, old.id);
+      await expect(page.locator('.edge-endpoint-targets')).toHaveCount(1);
+    }
+    async function dragEndpoint(side: 'source' | 'target', destination: { x: number; y: number }) {
+      await selectArrow();
+      const handle = page.locator(`.edge-endpoint-targets [data-endpoint="${side}"]`);
+      const b = (await handle.boundingBox())!;
+      expect(b.width).toBeCloseTo(28, 1);
+      const world = edgeGeometry(projectDocument((await read()).document)).get(old.id)![side];
+      const screen = await page.locator('.react-flow__viewport').evaluate((el, point) => {
+        const transform = new DOMMatrix(getComputedStyle(el).transform);
+        const canvas = el.closest('.react-flow')!.getBoundingClientRect();
+        return {
+          x: canvas.x + transform.e + point.x * transform.a,
+          y: canvas.y + transform.f + point.y * transform.d,
+        };
+      }, world);
+      expect(b.x + b.width / 2).toBeCloseTo(screen.x, 0);
+      expect(b.y + b.height / 2).toBeCloseTo(screen.y, 0);
+      await page.mouse.move(screen.x, screen.y);
+      await page.mouse.down();
+      await page.mouse.move(destination.x, destination.y, { steps: 24 });
+      await page.mouse.up();
+    }
+    const canvas = (await page.locator('.react-flow').boundingBox())!;
+    await dragEndpoint('target', {
+      x: canvas.x + canvas.width * 0.6,
+      y: canvas.y + canvas.height * 0.8,
+    });
+    await expect.poll(async () => !!(await read()).document.edges[0].detachedTarget).toBe(true);
+    await page.reload();
+    await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+    const bNode = live.document.nodes.find((n: { label: string }) => n.label === 'B');
+    const bBox = (await page.locator(`.react-flow__node[data-id="${bNode.id}"]`).boundingBox())!;
+    await dragEndpoint('target', { x: bBox.x - 2, y: bBox.y + bBox.height * 0.4 });
+    await expect.poll(async () => (await read()).document.edges[0].target).toBe(bNode.id);
+    expect((await read()).document.edges[0].detachedTarget).toBeUndefined();
+    await dragEndpoint('source', {
+      x: canvas.x + canvas.width * 0.35,
+      y: canvas.y + canvas.height * 0.75,
+    });
+    await expect.poll(async () => !!(await read()).document.edges[0].detachedSource).toBe(true);
+    const dNode = live.document.nodes.find((n: { label: string }) => n.label === 'D');
+    const dBox = (await page.locator(`.react-flow__node[data-id="${dNode.id}"]`).boundingBox())!;
+    await dragEndpoint('source', { x: dBox.x + dBox.width + 2, y: dBox.y + dBox.height * 0.6 });
+    await expect.poll(async () => (await read()).document.edges[0].source).toBe(dNode.id);
+    expect((await read()).document.edges[0].detachedSource).toBeUndefined();
+    await page.locator('.react-flow__controls-zoomout').click();
+    await selectArrow();
+    await expect
+      .poll(
+        async () =>
+          (await page.locator('.edge-endpoint-targets [data-endpoint="target"]').boundingBox())!
+            .width,
+      )
+      .toBeCloseTo(28, 1);
     await page.screenshot({ path: `/tmp/maket-notation-canvas-${save}.png` });
   });
 test('rolls back notation creation with a failing later page and rejects inconsistent snapshots', async ({

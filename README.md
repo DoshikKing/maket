@@ -173,6 +173,8 @@ A `.drawio` file opens in draw.io / diagrams.net as an editable diagram. Coordin
 
 Import `.drawio` and XML files through "Import" in the workspace or editor. A review dialog can generate a reusable notation, let you rename its shape and arrow types, and save it to Notations. All imported pages share a pinned version; later library edits leave their snapshots unchanged. All pages, their objects, and their relations are created in a new folder at the workspace root, named after the file. Both plain and compressed files, properties, and repeated representations from maket metadata are supported. Details and limits: [draw.io import](docs/formats.md#импорт-из-drawio).
 
+Imported notations support up to 1000 figure types, 1000 arrow types and 1000 custom contours. With notation creation disabled, import uses an embedded basic square-and-arrow notation and keeps the original appearance as representation overrides. Select an arrow and drag its visible endpoint to reconnect it, or release over empty canvas to leave it floating.
+
 When updating the application, run `npm ci` and `npm run db:migrate`, then restart the server. Migration `20261008000000_public_viewer` adds a nullable link field; existing diagrams remain private.
 
 Migration `20261008010000_persistent_share_links` separates the persistent address from access status. Previously enabled links retain their addresses and access.

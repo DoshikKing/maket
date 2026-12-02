@@ -151,6 +151,8 @@ it('connects an arrow to the actual midpoint of another imported arrow, even in 
       (e) => d.relations?.find((r) => r.id === e.relationId)?.attributes.drawio_id === 'parent',
     )!,
     child = d.edges.find((e) => e.id !== parent.id)!;
+  expect(parent.bindingId).toBe('drawio');
+  expect(child.bindingId).toBeNull();
   const geometry = edgeGeometry(view);
   expect(geometry.get(child.id)?.source).toEqual(geometry.get(parent.id)?.center);
   expect(geometry.get(child.id)?.source).toEqual({ x: 95, y: 170 });
@@ -302,4 +304,77 @@ it('keeps permissive rules for more than 31 imported types and uses compact wild
   expect(n.connectionRules).toHaveLength(32); // Compatibility must leave the original snapshot intact.
   d.bindings[0].versionId = 'explicit-library-version';
   expect(modelErrors(d).join(' ')).toContain('правилами нотации');
+});
+
+it('imports and generates 1000 distinct figure types without a quadratic rule matrix', async () => {
+  const { generateDrawioNotation } = await import('../src/lib/drawio-notation');
+  const { modelErrors } = await import('../src/lib/model');
+  const imported = await parse(
+    Array.from({ length: 1000 }, (_, i) =>
+      vertex(
+        `n${i}`,
+        '1',
+        `x="${(i % 20) * 100}" y="${Math.floor(i / 20) * 80}" width="80" height="50"`,
+        `fillColor=#${i.toString(16).padStart(6, '0')};`,
+      ),
+    ).join(''),
+  );
+  // Ordinary import uses a square-and-arrow palette; imported styles remain overrides.
+  const basic = imported.pages[0].document;
+  expect(basic.bindings[0].document.nodeTypes).toHaveLength(1);
+  expect(basic.bindings[0].document.edgeTypes).toHaveLength(1);
+  expect(basic.nodes[999].appearance?.fill).toBe('#0003e7');
+  const generated = generateDrawioNotation(imported.pages, '1000 figures');
+  expect(generated.notation.nodeTypes).toHaveLength(1000);
+  expect(
+    new TextEncoder().encode(
+      JSON.stringify({ folderName: '1000', pages: generated.pages, notation: generated.notation }),
+    ).length,
+  ).toBeLessThanOrEqual(2_000_000);
+  const { notationSchema } = await import('../src/lib/notation');
+  const overflow = notationSchema.safeParse({
+    ...generated.notation,
+    nodeTypes: [
+      ...generated.notation.nodeTypes,
+      { ...generated.notation.nodeTypes[0], id: 'overflow' },
+    ],
+  });
+  expect(overflow.success).toBe(false);
+  expect(overflow.error?.issues.some((issue) => issue.code === 'too_big')).toBe(true);
+  expect(generated.notation.connectionRules).toHaveLength(1);
+  expect(modelErrors(generated.pages[0].document)).toEqual([]);
+});
+
+it('generates 1000 arrow styles and retains attached and floating endpoints in the basic notation', async () => {
+  const { generateDrawioNotation } = await import('../src/lib/drawio-notation');
+  const { modelErrors } = await import('../src/lib/model');
+  const imported = await parse(
+    vertex('a', '1', 'width="80" height="50"') +
+      vertex('b', '1', 'x="300" width="80" height="50"') +
+      Array.from({ length: 1000 }, (_, i) =>
+        line(
+          `e${i}`,
+          '1',
+          '<mxGeometry relative="1" as="geometry"/>',
+          'source="a" target="b"',
+          `strokeColor=#${i.toString(16).padStart(6, '0')};`,
+        ),
+      ).join('') +
+      line('floating', '1', free),
+  );
+  const basic = imported.pages[0].document;
+  expect(basic.edges.every((e) => e.bindingId === 'drawio')).toBe(true);
+  expect(basic.edges.at(-1)?.detachedSource).toEqual({ x: 20, y: 30 });
+  expect(modelErrors(basic)).toEqual([]);
+  // The extra floating arrow reuses the first color so exactly 1000 styles remain.
+  basic.edges.at(-1)!.appearance = { ...basic.edges[0].appearance };
+  const generated = generateDrawioNotation(imported.pages, '1000 arrows');
+  expect(generated.notation.edgeTypes).toHaveLength(1000);
+  expect(
+    new TextEncoder().encode(
+      JSON.stringify({ folderName: '1000', pages: generated.pages, notation: generated.notation }),
+    ).length,
+  ).toBeLessThanOrEqual(2_000_000);
+  expect(generated.notation.connectionRules).toHaveLength(1000);
+  expect(modelErrors(generated.pages[0].document)).toEqual([]);
 });

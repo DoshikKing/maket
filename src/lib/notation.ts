@@ -6,6 +6,7 @@ import {
   edgeOverrideSchema,
   shapeSchema,
 } from './appearance';
+export const NOTATION_TYPE_LIMIT = 1000;
 const identifier = z
   .string()
   .regex(/^[a-zA-Z0-9_-]+$/)
@@ -27,7 +28,7 @@ export const notationSchema = z
     version: z.string().regex(/^\d+\.\d+\.\d+$/),
     name: z.string().min(1).max(100),
     description: z.string().max(2000).default(''),
-    shapes: z.array(shapeSchema).max(50).optional(),
+    shapes: z.array(shapeSchema).max(NOTATION_TYPE_LIMIT).optional(),
     nodeTypes: z
       .array(
         z.object({
@@ -47,7 +48,7 @@ export const notationSchema = z
         }),
       )
       .min(1)
-      .max(50),
+      .max(NOTATION_TYPE_LIMIT),
     edgeTypes: z
       .array(
         z.object({
@@ -58,7 +59,7 @@ export const notationSchema = z
         }),
       )
       .min(1)
-      .max(20),
+      .max(NOTATION_TYPE_LIMIT),
     connectionRules: z
       .array(
         z.object({

@@ -77,7 +77,12 @@ import {
   type FreeEndpointNode,
   type RelationAnchorNode,
 } from './relation-anchor';
-import { importedEdgeTypes, importedHandleId, type ImportedHandle } from './imported-edge';
+import {
+  ConnectionTargets,
+  importedEdgeTypes,
+  importedHandleId,
+  type ImportedHandle,
+} from './imported-edge';
 import { faceAttachment, edgeGeometry } from '@/lib/diagram-geometry';
 import { NumberField, TextAppearanceControls, EdgeAppearanceControls } from './appearance-controls';
 import {
@@ -2522,6 +2527,7 @@ function Editor({ initial }: { initial: Diagram }) {
                 onConnect={(c) => {
                   pendingConnection.current = { connection: c };
                 }}
+                reconnectRadius={0}
                 onReconnectStart={(_, e, handle) => {
                   reconnecting.current = {
                     id: e.id,
@@ -2571,6 +2577,7 @@ function Editor({ initial }: { initial: Diagram }) {
                 minZoom={0.2}
                 maxZoom={2}
               >
+                <ConnectionTargets />
                 <EdgeMarkers diagramId={initial.id} edges={styledEdges} />
                 <Background
                   variant={BackgroundVariant.Dots}

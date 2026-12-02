@@ -6,7 +6,7 @@ import {
   type ModelObject,
   type ModelRelation,
 } from './model';
-import { notationSchema, type NotationDocument } from './notation';
+import { notationSchema, NOTATION_TYPE_LIMIT, type NotationDocument } from './notation';
 import {
   fontAppearanceSchema,
   shapeSchema,
@@ -545,7 +545,8 @@ export async function importDrawio(
           .sort(),
       ]);
       if (!types.has(signature)) {
-        if (types.size >= 50) throw new Error('На странице больше 50 вариантов типов фигур');
+        if (types.size >= NOTATION_TYPE_LIMIT)
+          throw new Error(`На странице больше ${NOTATION_TYPE_LIMIT} вариантов типов фигур`);
         types.set(signature, {
           id: `node_${types.size}`,
           name: 'Элемент draw.io',
@@ -862,7 +863,9 @@ export async function importDrawio(
       );
       edges.push({
         id: repIds.get(c.id)!,
-        bindingId: null,
+        // Ordinary and free-ended arrows use the editable basic notation.
+        // Only arrows attached to arrows require universal annotation semantics.
+        bindingId: lines.some((line) => line.id === source || line.id === target) ? null : 'drawio',
         typeId: 'association',
         relationId,
         source: repIds.get(source ?? '') ?? uuid(),
