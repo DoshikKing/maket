@@ -6,6 +6,8 @@ import { Upload } from 'lucide-react';
 import { api, readJson } from '@/lib/client';
 import { importDrawio } from '@/lib/drawio-import';
 import { portableDiagramSchema } from '@/lib/model';
+import { DrawioImportPreview } from './drawio-import-preview';
+import type { NotationDocument } from '@/lib/notation';
 import { Modal } from './modal';
 export function ImportDiagramButton({
   beforeImport,
@@ -18,10 +20,38 @@ export function ImportDiagramButton({
 }) {
   const file = useRef<HTMLInputElement>(null),
     router = useRouter();
+  const [pending, setPending] = useState<Awaited<ReturnType<typeof importDrawio>> | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [importWarnings, setImportWarnings] = useState<string[]>([]),
     [importFolderId, setImportFolderId] = useState<string>();
+  async function confirmImport(
+    pages: Awaited<ReturnType<typeof importDrawio>>['pages'],
+    notation?: NotationDocument,
+    warnings: string[] = [],
+  ) {
+    if (!pending) return;
+    const folderName = pending.folderName;
+    setPending(null);
+    setBusy(true);
+    try {
+      const result = await api<{ folder: { id: string }; diagrams: { id: string }[] }>(
+        'diagram-imports',
+        'POST',
+        { folderName, pages, notation },
+      );
+      window.dispatchEvent(new Event('maket:workspace-changed'));
+      if (warnings.length) {
+        setImportWarnings(warnings);
+        setImportFolderId(result.folder.id);
+        onImported?.();
+      } else router.push(`/solutions?parent=${result.folder.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <input
@@ -40,21 +70,7 @@ export function ImportDiagramButton({
           try {
             if (beforeImport && !(await beforeImport())) return;
             if (/\.(drawio|xml)$/i.test(f.name)) {
-              const imported = await importDrawio(f);
-              const result = await api<{ folder: { id: string }; diagrams: { id: string }[] }>(
-                'diagram-imports',
-                'POST',
-                {
-                  folderName: imported.folderName,
-                  pages: imported.pages,
-                },
-              );
-              window.dispatchEvent(new Event('maket:workspace-changed'));
-              if (imported.warnings.length) {
-                setImportWarnings(imported.warnings);
-                setImportFolderId(result.folder.id);
-                onImported?.();
-              } else router.push(`/solutions?parent=${result.folder.id}`);
+              setPending(await importDrawio(f));
               return;
             }
             const raw = await readJson(f);
@@ -83,6 +99,13 @@ export function ImportDiagramButton({
         <Upload size={compact ? 16 : 17} />
         Импорт
       </button>
+      {pending && (
+        <DrawioImportPreview
+          imported={pending}
+          onClose={() => setPending(null)}
+          onConfirm={confirmImport}
+        />
+      )}
       {importWarnings.length > 0 && (
         <Modal title="Импорт завершён" onClose={() => setImportWarnings([])}>
           <div>

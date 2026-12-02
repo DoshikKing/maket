@@ -13,7 +13,13 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { api, download, readJson } from '@/lib/client';
-import { builtinNotation, notationSchema, NotationDocument } from '@/lib/notation';
+import {
+  builtinNotation,
+  notationSchema,
+  allowAllConnections,
+  matchesNodeType,
+  NotationDocument,
+} from '@/lib/notation';
 import { NotationItem } from './library';
 import { Modal } from './modal';
 import { ShapeDesigner } from './shape-designer';
@@ -589,15 +595,30 @@ function NotationEditor({
                     type="button"
                     className="icon-button danger"
                     title="Удалить тип"
-                    onClick={() =>
+                    onClick={() => {
+                      const types = document.nodeTypes.filter((_, i) => i !== index);
                       update({
                         ...document,
-                        nodeTypes: document.nodeTypes.filter((_, i) => i !== index),
+                        nodeTypes: types,
                         connectionRules: document.connectionRules.filter(
-                          (r) => r.source.nodeType !== node.id && r.target.nodeType !== node.id,
+                          (r) =>
+                            types.some(
+                              (t) =>
+                                matchesNodeType(r.source.nodeType, t.id) &&
+                                t.ports.some(
+                                  (p) => p.id === r.source.port && p.direction === 'output',
+                                ),
+                            ) &&
+                            types.some(
+                              (t) =>
+                                matchesNodeType(r.target.nodeType, t.id) &&
+                                t.ports.some(
+                                  (p) => p.id === r.target.port && p.direction === 'input',
+                                ),
+                            ),
                         ),
-                      })
-                    }
+                      });
+                    }}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -708,33 +729,18 @@ function NotationEditor({
           ))}
           <p className="muted">
             {document.edgeTypes.map((e) => e.name).join(', ')} · {document.connectionRules.length}{' '}
-            правил. Новые элементы не соединяются, пока вы не добавите правила.
+            правил. «*» означает любой тип этой нотации с указанным портом. Без правил новые
+            элементы не соединяются.
           </p>
           <button
             type="button"
             className="secondary"
             onClick={() => {
-              update({
-                ...document,
-                connectionRules: document.edgeTypes.flatMap((edge) =>
-                  document.nodeTypes.flatMap((source) =>
-                    source.ports
-                      .filter((p) => p.direction === 'output')
-                      .flatMap((out) =>
-                        document.nodeTypes.flatMap((target) =>
-                          target.ports
-                            .filter((p) => p.direction === 'input')
-                            .map((input) => ({
-                              edgeType: edge.id,
-                              source: { nodeType: source.id, port: out.id },
-                              target: { nodeType: target.id, port: input.id },
-                              allowSelfLoop: false,
-                            })),
-                        ),
-                      ),
-                  ),
-                ),
-              });
+              try {
+                update({ ...document, connectionRules: allowAllConnections(document) });
+              } catch (e) {
+                setError((e as Error).message);
+              }
             }}
           >
             Разрешить связи между всеми типами

@@ -674,6 +674,7 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
       const input = z
         .object({
           folderName: nameSchema,
+          notation: notationSchema.optional(),
           pages: z
             .array(
               z.object({
@@ -685,7 +686,10 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
             .max(20),
         })
         .parse(await body(req));
-      return json(await importDiagramFolder(user.id, input.folderName, input.pages), 201);
+      return json(
+        await importDiagramFolder(user.id, input.folderName, input.pages, input.notation),
+        201,
+      );
     }
     if (resource === 'diagrams') {
       if (method === 'GET' && !id) return json(await listDiagrams(user.id));

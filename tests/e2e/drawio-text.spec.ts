@@ -56,6 +56,7 @@ test('draw.io text alignment and font styling survive editing, reload, public vi
   await page
     .locator('.diagram-browser input[type=file]')
     .setInputFiles({ name: 'Text.drawio', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
   const result = await (await imported).json();
   const id = result.diagrams[0].id,
     doc = await (await request.get(`/api/diagrams/${id}`)).json();

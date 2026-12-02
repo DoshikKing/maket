@@ -954,22 +954,14 @@ export async function importDrawio(
           ],
         },
       ],
-      connectionRules:
-        types.size * types.size <= 1000
-          ? [...types.values()].flatMap((source) =>
-              [...types.values()].map((target) => ({
-                edgeType: 'association',
-                source: { nodeType: source.id, port: 'out' },
-                target: { nodeType: target.id, port: 'in' },
-                allowSelfLoop: true,
-              })),
-            )
-          : [...types.values()].map((type) => ({
-              edgeType: 'association',
-              source: { nodeType: type.id, port: 'out' },
-              target: { nodeType: type.id, port: 'in' },
-              allowSelfLoop: true,
-            })),
+      connectionRules: [
+        {
+          edgeType: 'association',
+          source: { nodeType: '*', port: 'out' },
+          target: { nodeType: '*', port: 'in' },
+          allowSelfLoop: true,
+        },
+      ],
     });
     const converted = modelDiagramSchema.parse({
       schemaVersion: 2,

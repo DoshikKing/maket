@@ -12,7 +12,7 @@ import {
   type ModelRelation,
   type ViewDocument,
 } from '@/lib/model';
-import { defaults } from '@/lib/notation';
+import { defaults, matchesNodeType } from '@/lib/notation';
 import { Modal } from './modal';
 import { CopyOrigin } from './copy-origin';
 import type { DiagramContextLink } from '@/lib/structure';
@@ -428,9 +428,15 @@ export function RelationPlacement({
   const options = document.notation.connectionRules
     .filter(
       (r) =>
-        r.source.nodeType === sourceNode?.typeId &&
-        r.target.nodeType === targetNode?.typeId &&
-        (source !== target || r.allowSelfLoop),
+        matchesNodeType(r.source.nodeType, sourceNode?.typeId) &&
+        matchesNodeType(r.target.nodeType, targetNode?.typeId) &&
+        (source !== target || r.allowSelfLoop) &&
+        document.notation.nodeTypes
+          .find((t) => t.id === sourceNode?.typeId)
+          ?.ports.some((p) => p.id === r.source.port && p.direction === 'output') &&
+        document.notation.nodeTypes
+          .find((t) => t.id === targetNode?.typeId)
+          ?.ports.some((p) => p.id === r.target.port && p.direction === 'input'),
     )
     .map((r) => ({ typeId: r.edgeType, sourcePort: r.source.port, targetPort: r.target.port }));
   const sourceType = document.notation.nodeTypes.find((t) => t.id === sourceNode?.typeId),

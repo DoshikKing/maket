@@ -350,6 +350,7 @@ export async function newDiagramInTransaction(
   input: Parameters<typeof newDiagram>[1],
   importRootId?: string,
   sharedImportIds?: Map<string, string>,
+  importedNotation?: { versionId: string; document: import('./notation').NotationDocument },
 ) {
   await tx.modelSpace.update({ where: { id: space.id }, data: { revision: { increment: 0 } } });
   if (
@@ -451,7 +452,11 @@ export async function newDiagramInTransaction(
         bindings: imported.bindings.map((b) => ({
           ...b,
           id: bindings.get(b.id)!,
-          versionId: null,
+          versionId:
+            importedNotation &&
+            JSON.stringify(b.document) === JSON.stringify(importedNotation.document)
+              ? importedNotation.versionId
+              : null,
         })),
         nodes: imported.nodes.map((n) => ({
           ...n,
@@ -512,10 +517,32 @@ export async function importDiagramFolder(
   ownerId: string,
   name: string,
   pages: { name: string; document: ModelDocument }[],
+  notation?: import('./notation').NotationDocument,
 ) {
   const space = await ensureModel(ownerId);
+  if (
+    notation &&
+    pages.some(
+      (p) =>
+        p.document.bindings.length !== 1 ||
+        JSON.stringify(p.document.bindings[0].document) !== JSON.stringify(notation),
+    )
+  )
+    reject(400, 'Снимки нотации на страницах не соответствуют сохраняемой нотации');
   return db.$transaction(
     async (tx) => {
+      const saved = notation
+        ? await tx.notation.create({
+            data: {
+              ownerId,
+              name: notation.name,
+              versions: { create: { number: 1, document: json(notation) } },
+            },
+            include: { versions: true },
+          })
+        : null;
+      const importedNotation =
+        saved && notation ? { versionId: saved.versions[0].id, document: notation } : undefined;
       const folder = await createObject(tx, space.id, { kind: 'folder', name, parentId: null });
       const diagrams = [];
       const importedIds = new Map<string, string>();
@@ -528,9 +555,16 @@ export async function importDiagramFolder(
             { ...page, parentId: folder.id },
             folder.id,
             importedIds,
+            importedNotation,
           ),
         );
-      return { folder, diagrams: diagrams.map((d) => ({ id: d.id, name: d.name })) };
+      return {
+        folder,
+        diagrams: diagrams.map((d) => ({ id: d.id, name: d.name })),
+        ...(saved
+          ? { notation: { id: saved.id, name: saved.name, versionId: saved.versions[0].id } }
+          : {}),
+      };
     },
     { timeout: 60000 },
   );

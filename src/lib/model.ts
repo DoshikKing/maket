@@ -4,6 +4,7 @@ import {
   diagramSchema,
   notationSchema,
   diagramErrors,
+  matchesNodeType,
   type DiagramDocument,
   type NotationDocument,
 } from './notation';
@@ -260,6 +261,63 @@ export function splitType(typeId: string): [string, string] {
   const i = typeId.indexOf(':');
   return [typeId.slice(0, i), typeId.slice(i + 1)];
 }
+// Old draw.io imports avoided the 1000-rule limit by allowing only same-type pairs at 32+ types.
+// Interpret that exact machine-generated fallback permissively without rewriting frozen snapshots.
+function bindingRules(binding: NotationBinding): NotationDocument['connectionRules'] {
+  const n = binding.document;
+  const legacy =
+    binding.versionId === null &&
+    n.id === 'drawio_import' &&
+    n.name === 'Импорт draw.io' &&
+    n.version === '1.0.0' &&
+    n.description === 'Редактируемые фигуры и связи из draw.io' &&
+    n.nodeTypes.length > 31 &&
+    n.edgeTypes.length === 1 &&
+    n.edgeTypes[0].id === 'association' &&
+    n.edgeTypes[0].name === 'Связь' &&
+    n.edgeTypes[0].appearance.line === 'solid' &&
+    n.edgeTypes[0].appearance.targetMarker === 'arrow' &&
+    n.edgeTypes[0].appearance.color === '#64748b' &&
+    Object.keys(n.edgeTypes[0].appearance).length === 3 &&
+    n.edgeTypes[0].properties.length === 1 &&
+    n.edgeTypes[0].properties[0].key === 'label' &&
+    n.edgeTypes[0].properties[0].type === 'string' &&
+    n.edgeTypes[0].properties[0].default === '' &&
+    n.connectionRules.length === n.nodeTypes.length &&
+    n.nodeTypes.every(
+      (t, i) =>
+        t.id === `node_${i}` &&
+        t.name === 'Элемент draw.io' &&
+        t.appearance.shape === 'rectangle' &&
+        t.appearance.width === 180 &&
+        t.appearance.height === 80 &&
+        t.appearance.fill === '#ffffff' &&
+        t.appearance.stroke === '#000000' &&
+        Object.keys(t.appearance).length === 5 &&
+        t.ports.length === 2 &&
+        t.ports[0].id === 'in' &&
+        t.ports[0].direction === 'input' &&
+        t.ports[1].id === 'out' &&
+        t.ports[1].direction === 'output' &&
+        t.ports.every((p) => p.maxConnections === undefined) &&
+        n.connectionRules[i].edgeType === 'association' &&
+        n.connectionRules[i].allowSelfLoop &&
+        n.connectionRules[i].source.nodeType === t.id &&
+        n.connectionRules[i].source.port === 'out' &&
+        n.connectionRules[i].target.nodeType === t.id &&
+        n.connectionRules[i].target.port === 'in',
+    );
+  return legacy
+    ? [
+        {
+          edgeType: 'association',
+          source: { nodeType: '*', port: 'out' },
+          target: { nodeType: '*', port: 'in' },
+          allowSelfLoop: true,
+        },
+      ]
+    : n.connectionRules;
+}
 export function aggregateNotation(bindings: NotationBinding[]): NotationDocument {
   return {
     schemaVersion: 1,
@@ -294,7 +352,7 @@ export function aggregateNotation(bindings: NotationBinding[]): NotationDocument
       },
     ],
     connectionRules: bindings.flatMap((b) =>
-      b.document.connectionRules.map((r) => ({
+      bindingRules(b).map((r) => ({
         ...r,
         edgeType: qualify(b.id, r.edgeType),
         source: { ...r.source, nodeType: qualify(b.id, r.source.nodeType) },
@@ -338,8 +396,9 @@ export function connectionTypeForSource(
   const [selectedBinding, selectedId] = splitType(selectedType);
   if (selectedBinding === bindingId && binding.document.edgeTypes.some((t) => t.id === selectedId))
     return selectedType;
-  const applicable = binding.document.connectionRules.find(
-    (r) => r.source.nodeType === nodeType && (!sourcePort || r.source.port === sourcePort),
+  const applicable = bindingRules(binding).find(
+    (r) =>
+      matchesNodeType(r.source.nodeType, nodeType) && (!sourcePort || r.source.port === sourcePort),
   );
   return qualify(bindingId, applicable?.edgeType ?? binding.document.edgeTypes[0].id);
 }

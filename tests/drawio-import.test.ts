@@ -217,3 +217,89 @@ it('reads uniform HTML font styles without applying markup or remote resources t
   expect(mixed.pages[0].document.nodes[0].label).toBe('Bold plain');
   expect(mixed.warnings.some((w) => w.includes('Смешанное'))).toBe(true);
 });
+
+it('generates one reusable notation across pages, grouping styles independently of size, labels and XML style order', async () => {
+  const { generateDrawioNotation } = await import('../src/lib/drawio-notation');
+  const a =
+    vertex('a', '1', 'x="0" y="0" width="120" height="60"', 'fillColor=#FF0000;rounded=1;') +
+    vertex('b', '1', 'x="300" y="0" width="200" height="80"', 'rounded=1;fillColor=#ff0000;') +
+    vertex('c', '1', 'x="500" y="0" width="100" height="80"', 'ellipse;fillColor=#ffffff;') +
+    line(
+      'e',
+      '1',
+      '<mxGeometry relative="1" as="geometry"/>',
+      'source="a" target="b"',
+      'dashed=1;endArrow=block;strokeColor=#123456;',
+    );
+  const imported = await parse(a);
+  const pages = [imported.pages[0], { ...imported.pages[0], name: 'Other' }];
+  const generated = generateDrawioNotation(pages, 'Network');
+  expect(generated.notation.nodeTypes).toHaveLength(2);
+  expect(generated.notation.nodeTypes[0].appearance).toMatchObject({
+    shape: 'rounded',
+    fill: '#FF0000',
+  });
+  expect(generated.notation.nodeTypes[0].properties).toHaveLength(0);
+  expect(generated.notation.edgeTypes[0].appearance).toMatchObject({
+    line: 'dashed',
+    targetMarker: 'triangle',
+    color: '#123456',
+  });
+  const first = generated.pages[0].document;
+  expect(first.nodes[0].typeId).toBe(first.nodes[1].typeId);
+  expect(first.nodes[1].size).toEqual(imported.pages[0].document.nodes[1].size);
+  expect(first.nodes[0].position).toEqual(imported.pages[0].document.nodes[0].position);
+  expect(generated.pages[1].document.bindings[0].document).toEqual(generated.notation);
+  const { modelErrors } = await import('../src/lib/model');
+  first.edges[0].target = first.nodes[2].id;
+  first.relations!.find((r) => r.id === first.edges[0].relationId)!.targetId =
+    first.nodes[2].objectId;
+  expect(modelErrors(first)).toEqual([]);
+  first.bindings[0].document.connectionRules = generated.observedRules;
+  expect(modelErrors(first).join(' ')).toContain('правилами нотации');
+});
+it('keeps wildcard connections within the same notation and checks real port direction', async () => {
+  const { generateDrawioNotation } = await import('../src/lib/drawio-notation');
+  const { modelErrors } = await import('../src/lib/model');
+  const imported = await parse(
+    vertex('a', '1', 'width="100" height="80"') +
+      vertex('b', '1', 'x="200" width="100" height="80"') +
+      line('e', '1', '<mxGeometry relative="1" as="geometry"/>', 'source="a" target="b"'),
+  );
+  const d = generateDrawioNotation(imported.pages, 'Example').pages[0].document;
+  expect(modelErrors(d)).toEqual([]);
+  d.edges[0].targetPort = 'out';
+  expect(modelErrors(d).join(' ')).toContain('порт');
+  d.edges[0].targetPort = 'in';
+  d.bindings.push({ ...d.bindings[0], id: 'other' });
+  d.nodes[1].bindingId = 'other';
+  expect(modelErrors(d).join(' ')).toContain('правилами нотации');
+});
+it('keeps permissive rules for more than 31 imported types and uses compact wildcard rules in the editor', async () => {
+  const { modelErrors } = await import('../src/lib/model');
+  const { allowAllConnections } = await import('../src/lib/notation');
+  const cells =
+    Array.from(
+      { length: 32 },
+      (_, i) =>
+        `<mxCell id="n${i}" vertex="1" parent="1" value="N" maket_type="type${i}"><mxGeometry x="${i * 100}" width="80" height="50" as="geometry"/></mxCell>`,
+    ).join('') +
+    line('link', '1', '<mxGeometry relative="1" as="geometry"/>', 'source="n0" target="n31"');
+  const d = (await parse(cells)).pages[0].document;
+  expect(d.bindings[0].document.nodeTypes).toHaveLength(32);
+  expect(d.bindings[0].document.connectionRules).toHaveLength(1);
+  d.edges[0].bindingId = 'drawio';
+  expect(modelErrors(d)).toEqual([]);
+  expect(allowAllConnections(d.bindings[0].document)).toHaveLength(1);
+  const n = d.bindings[0].document;
+  n.connectionRules = n.nodeTypes.map((t) => ({
+    edgeType: 'association',
+    source: { nodeType: t.id, port: 'out' },
+    target: { nodeType: t.id, port: 'in' },
+    allowSelfLoop: true,
+  }));
+  expect(modelErrors(d)).toEqual([]);
+  expect(n.connectionRules).toHaveLength(32); // Compatibility must leave the original snapshot intact.
+  d.bindings[0].versionId = 'explicit-library-version';
+  expect(modelErrors(d).join(' ')).toContain('правилами нотации');
+});

@@ -171,7 +171,7 @@ Add `?element=<representation-id>` to link to a specific shape or arrow, includi
 
 A `.drawio` file opens in draw.io / diagrams.net as an editable diagram. Coordinates, dimensions, labels, appearance, custom shape outlines, and connections are preserved. Element data includes `maket_object_id`, `maket_representation_id`, `maket_relation_id`, properties, and snapshots of the original entities. Multiple representations of one object retain a shared object ID and distinct cell IDs. See [the draw.io export format](docs/formats.md#экспорт-в-drawio).
 
-Import `.drawio` and XML files through the library's "Import" button. All pages, their objects, and their relations are created in a new folder at the workspace root, named after the file. Both plain and compressed files, properties, and repeated representations from maket metadata are supported. Details and limits: [draw.io import](docs/formats.md#импорт-из-drawio).
+Import `.drawio` and XML files through "Import" in the workspace or editor. A review dialog can generate a reusable notation, let you rename its shape and arrow types, and save it to Notations. All imported pages share a pinned version; later library edits leave their snapshots unchanged. All pages, their objects, and their relations are created in a new folder at the workspace root, named after the file. Both plain and compressed files, properties, and repeated representations from maket metadata are supported. Details and limits: [draw.io import](docs/formats.md#импорт-из-drawio).
 
 When updating the application, run `npm ci` and `npm run db:migrate`, then restart the server. Migration `20261008000000_public_viewer` adds a nullable link field; existing diagrams remain private.
 

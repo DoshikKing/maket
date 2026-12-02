@@ -53,6 +53,7 @@ test('imports plain and compressed draw.io pages into one root folder with atomi
     mimeType: 'application/xml',
     buffer: Buffer.from(xml),
   });
+  await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
   const imported = await response;
   expect(imported.status(), await imported.text()).toBe(201);
   const result = await imported.json();
@@ -123,6 +124,7 @@ test('imports exported metadata, custom shapes, alias identity, inheritance and 
     mimeType: 'application/xml',
     buffer: Buffer.from(xml),
   });
+  await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
   const response = await pending;
   expect(response.status(), await response.text()).toBe(201);
   const result = await response.json();
@@ -238,6 +240,7 @@ test('HTML labels remain inert and external images never load', async ({ page, r
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'HTML.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
   const response = await pending;
   expect(response.status(), await response.text()).toBe(201);
   const result = await response.json();
@@ -275,6 +278,7 @@ test('keeps grouped free ends, explicit anchors and bends in the rendered editor
     mimeType: 'application/xml',
     buffer: Buffer.from(xml),
   });
+  await page.getByRole('button', { name: 'Импортировать', exact: true }).click();
   const response = await pending;
   expect(response.status(), await response.text()).toBe(201);
   const result = await response.json(),

@@ -63,8 +63,8 @@ export const notationSchema = z
       .array(
         z.object({
           edgeType: identifier,
-          source: z.object({ nodeType: identifier, port: identifier }),
-          target: z.object({ nodeType: identifier, port: identifier }),
+          source: z.object({ nodeType: z.union([identifier, z.literal('*')]), port: identifier }),
+          target: z.object({ nodeType: z.union([identifier, z.literal('*')]), port: identifier }),
           allowSelfLoop: z.boolean().default(false),
         }),
       )
@@ -103,20 +103,54 @@ export const notationSchema = z
       if (!n.edgeTypes.some((x) => x.id === rule.edgeType))
         error('Правило ссылается на неизвестную связь');
       if (
-        !n.nodeTypes
-          .find((x) => x.id === rule.source.nodeType)
-          ?.ports.some((x) => x.id === rule.source.port && x.direction === 'output')
+        !n.nodeTypes.some(
+          (type) =>
+            matchesNodeType(rule.source.nodeType, type.id) &&
+            type.ports.some((p) => p.id === rule.source.port && p.direction === 'output'),
+        )
       )
         error('Неизвестный выходной порт');
       if (
-        !n.nodeTypes
-          .find((x) => x.id === rule.target.nodeType)
-          ?.ports.some((x) => x.id === rule.target.port && x.direction === 'input')
+        !n.nodeTypes.some(
+          (type) =>
+            matchesNodeType(rule.target.nodeType, type.id) &&
+            type.ports.some((p) => p.id === rule.target.port && p.direction === 'input'),
+        )
       )
         error('Неизвестный входной порт');
     }
   });
+// Qualified wildcards stay inside one notation binding; raw wildcards belong to a single notation.
+export function matchesNodeType(pattern: string, typeId?: string) {
+  return (
+    !!typeId &&
+    (pattern === typeId ||
+      pattern === '*' ||
+      (pattern.endsWith(':*') && typeId.startsWith(pattern.slice(0, -1))))
+  );
+}
 export type NotationDocument = z.infer<typeof notationSchema>;
+export function allowAllConnections(n: Pick<NotationDocument, 'nodeTypes' | 'edgeTypes'>) {
+  const ports = (direction: 'input' | 'output') => [
+    ...new Set(
+      n.nodeTypes.flatMap((t) => t.ports.filter((p) => p.direction === direction).map((p) => p.id)),
+    ),
+  ];
+  const outputs = ports('output'),
+    inputs = ports('input');
+  if (outputs.length * inputs.length * n.edgeTypes.length > 1000)
+    throw new Error('Слишком много сочетаний портов. Задайте необходимые правила в JSON.');
+  return n.edgeTypes.flatMap((edge) =>
+    outputs.flatMap((out) =>
+      inputs.map((input) => ({
+        edgeType: edge.id,
+        source: { nodeType: '*', port: out },
+        target: { nodeType: '*', port: input },
+        allowSelfLoop: false,
+      })),
+    ),
+  );
+}
 export const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
 const values = z.record(
   z.string().max(100),
@@ -233,14 +267,27 @@ export function diagramErrors(d: DiagramDocument): string[] {
       errors.push('Связь ссылается на отсутствующий элемент');
       continue;
     }
+    for (const [node, port, direction, detached] of [
+      [source, edge.sourcePort, 'output', edge.detachedSource],
+      [target, edge.targetPort, 'input', edge.detachedTarget],
+    ] as const)
+      if (
+        !detached &&
+        !d.notation.nodeTypes
+          .find((t) => t.id === node?.typeId)
+          ?.ports.some((p) => p.id === port && p.direction === direction)
+      )
+        errors.push('Неизвестный порт соединения');
     if (
       !d.notation.connectionRules.some(
         (r) =>
           r.edgeType === edge.typeId &&
           (edge.detachedSource ||
-            (r.source.nodeType === source?.typeId && r.source.port === edge.sourcePort)) &&
+            (matchesNodeType(r.source.nodeType, source?.typeId) &&
+              r.source.port === edge.sourcePort)) &&
           (edge.detachedTarget ||
-            (r.target.nodeType === target?.typeId && r.target.port === edge.targetPort)) &&
+            (matchesNodeType(r.target.nodeType, target?.typeId) &&
+              r.target.port === edge.targetPort)) &&
           (edge.detachedSource ||
             edge.detachedTarget ||
             edge.source !== edge.target ||
