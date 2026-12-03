@@ -115,7 +115,11 @@ export function ImportDiagramButton({
               ))}
             </ul>
             {importFolderId && (
-              <Link className="text-link" href={`/solutions?parent=${importFolderId}`}>
+              <Link
+                className="text-link"
+                href={`/solutions?parent=${importFolderId}`}
+                onNavigate={() => setImportWarnings([])}
+              >
                 Открыть папку импорта
               </Link>
             )}
